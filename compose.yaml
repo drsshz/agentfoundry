@@ -1,0 +1,26 @@
+name: agentfoundry
+
+services:
+  app:
+    image: agentfoundry:0.1.0
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    environment:
+      AGENTFOUNDRY_ENVIRONMENT: production
+      AGENTFOUNDRY_LOG_LEVEL: INFO
+      AGENTFOUNDRY_LOG_JSON: "true"
+
+    init: true
+    read_only: true
+
+    tmpfs:
+      - /tmp
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL

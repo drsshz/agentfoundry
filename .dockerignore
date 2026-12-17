@@ -1,0 +1,17 @@
+.git/
+.trunk/
+.venv/
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+tests/
+docs/
+data/
+workspace/
