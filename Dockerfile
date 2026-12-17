@@ -7,7 +7,10 @@ FROM base AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13.17 /uv /usr/local/bin/uv
 
 ENV UV_PYTHON_DOWNLOADS=never \
-    UV_LINK_MODE=copy
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 
@@ -18,6 +21,29 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src/ ./src/
 
 RUN uv sync --locked --no-dev --no-editable
+
+FROM base AS integration
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.17 /uv /usr/local/bin/uv
+
+ENV UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock README.md ./
+
+RUN uv sync --locked --no-install-project
+
+COPY src/ ./src/
+COPY tests/ ./tests/
+
+RUN uv sync --locked --no-editable \
+    && useradd --create-home --user-group --uid 10001 agentfoundry \
+    && chown -R 10001:10001 /app
 
 FROM base AS runtime
 

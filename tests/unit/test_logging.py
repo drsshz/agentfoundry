@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from loguru import logger
@@ -10,10 +11,12 @@ from agentfoundry.settings import Settings
 @pytest.mark.parametrize("log_json", [False, True])
 def test_logging(
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     log_json: bool,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     settings = Settings(
-        _env_file=None,
         log_level="INFO",
         log_json=log_json,
     )

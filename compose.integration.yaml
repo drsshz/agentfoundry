@@ -1,0 +1,31 @@
+services:
+  integration:
+    image: agentfoundry-test:0.1.0
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: integration
+    profiles:
+      - integration
+    environment:
+      AGENTFOUNDRY_ENVIRONMENT: test
+      AGENTFOUNDRY_LOG_LEVEL: INFO
+      AGENTFOUNDRY_LOG_JSON: "false"
+      AGENTFOUNDRY_POSTGRES_HOST: postgres
+      AGENTFOUNDRY_POSTGRES_PORT: "5432"
+      AGENTFOUNDRY_POSTGRES_DB: ${AGENTFOUNDRY_POSTGRES_DB:-agentfoundry}
+      AGENTFOUNDRY_POSTGRES_USER: ${AGENTFOUNDRY_POSTGRES_USER:-agentfoundry}
+      AGENTFOUNDRY_POSTGRES_PASSWORD: ${AGENTFOUNDRY_POSTGRES_PASSWORD:-agentfoundry-dev-only}
+      AGENTFOUNDRY_QDRANT_HOST: qdrant
+      AGENTFOUNDRY_QDRANT_PORT: "6333"
+      AGENTFOUNDRY_QDRANT_API_KEY: ${AGENTFOUNDRY_QDRANT_API_KEY:-agentfoundry-dev-qdrant-key}
+      AGENTFOUNDRY_TEST_RUN_ID: ${AGENTFOUNDRY_TEST_RUN_ID:?set by scripts/test-integration.sh}
+      AGENTFOUNDRY_TEST_PHASE: ${AGENTFOUNDRY_TEST_PHASE:-seed}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    networks:
+      - storage

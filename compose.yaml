@@ -1,17 +1,37 @@
 name: agentfoundry
 
+x-agentfoundry-environment: &agentfoundry-environment
+  AGENTFOUNDRY_ENVIRONMENT: production
+  AGENTFOUNDRY_LOG_LEVEL: INFO
+  AGENTFOUNDRY_LOG_JSON: "true"
+  AGENTFOUNDRY_POSTGRES_HOST: postgres
+  AGENTFOUNDRY_POSTGRES_PORT: "5432"
+  AGENTFOUNDRY_POSTGRES_DB: ${AGENTFOUNDRY_POSTGRES_DB:-agentfoundry}
+  AGENTFOUNDRY_POSTGRES_USER: ${AGENTFOUNDRY_POSTGRES_USER:-agentfoundry}
+  AGENTFOUNDRY_POSTGRES_PASSWORD: ${AGENTFOUNDRY_POSTGRES_PASSWORD:-agentfoundry-dev-only}
+  AGENTFOUNDRY_QDRANT_HOST: qdrant
+  AGENTFOUNDRY_QDRANT_PORT: "6333"
+  AGENTFOUNDRY_QDRANT_API_KEY: ${AGENTFOUNDRY_QDRANT_API_KEY:-agentfoundry-dev-qdrant-key}
+
 services:
   app:
     image: agentfoundry:0.1.0
+    pull_policy: build
 
     build:
       context: .
       dockerfile: Dockerfile
 
-    environment:
-      AGENTFOUNDRY_ENVIRONMENT: production
-      AGENTFOUNDRY_LOG_LEVEL: INFO
-      AGENTFOUNDRY_LOG_JSON: "true"
+    environment: *agentfoundry-environment
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
+    networks:
+      - storage
 
     init: true
     read_only: true
@@ -24,3 +44,58 @@ services:
 
     cap_drop:
       - ALL
+
+  postgres:
+    image: postgres:17.12-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${AGENTFOUNDRY_POSTGRES_DB:-agentfoundry}
+      POSTGRES_USER: ${AGENTFOUNDRY_POSTGRES_USER:-agentfoundry}
+      POSTGRES_PASSWORD: ${AGENTFOUNDRY_POSTGRES_PASSWORD:-agentfoundry-dev-only}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - storage
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.4-unprivileged
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${AGENTFOUNDRY_QDRANT_API_KEY:-agentfoundry-dev-qdrant-key}
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks:
+      - storage
+    healthcheck:
+      # The pinned image has Bash but no curl/wget. Use Bash's built-in TCP
+      # stream to request Qdrant readiness and accept only an HTTP 200 status.
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/6333;
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3;
+          IFS= read -r status <&3;
+          IFS=' ' read -r _ status _ <<< "$${status}";
+          [[ "$${status}" == "200" ]]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+networks:
+  storage:
+    internal: true
+
+volumes:
+  postgres-data:
+  qdrant-data:
