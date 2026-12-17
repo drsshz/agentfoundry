@@ -5,9 +5,7 @@ description = "Self-hosted AI agent orchestration platform"
 readme = "README.md"
 requires-python = ">=3.13"
 
-authors = [
-    { name = "Dr. Salman Zaidi" }
-]
+authors = [{ name = "Dr. Salman Zaidi" }]
 
 dependencies = []
 
@@ -19,7 +17,25 @@ requires = ["uv_build>=0.13.17,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = [
-    "pytest>=9.2.0",
-    "pytest-cov>=7.1.0",
-]
+dev = ["pytest>=9.2.0", "pytest-cov>=7.1.0"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "strict"
+include = ["src", "tests"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+
+markers = ["integration: Tests requiring external services"]
+
+[tool.coverage.run]
+source = ["agentfoundry"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90
