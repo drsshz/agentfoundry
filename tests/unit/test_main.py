@@ -1,5 +1,6 @@
 from pathlib import Path
-from typing import cast
+from typing import Self, cast
+from unittest.mock import patch
 
 import pytest
 from loguru import logger
@@ -195,6 +196,39 @@ def test_main_storage_failure_closes_resources_without_greeting(
         assert ollama.closed is False
     finally:
         logger.remove()
+
+
+def test_route_cli_uses_only_decider(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    class FakeDecider:
+        def __init__(self, _settings: Settings) -> None:
+            return None
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(agentfoundry, "DeciderClient", FakeDecider)
+    with patch.object(agentfoundry, "route_request", return_value=("chat", 0.91)) as route:
+        main(["--route", "Explain a database index."])
+    assert capsys.readouterr().out.startswith("route=chat confidence=0.91")
+    route.assert_called_once()
+    logger.remove()
+
+
+def test_workflow_cli_uses_shared_workflow_entry_point(
+    capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with patch("agentfoundry.workflow.run_workflow", return_value="Approval pending") as run:
+        main(["--run", "Modify pricing.py", "--thread-id", "cli-demo"])
+    assert capsys.readouterr().out == "Approval pending\n"
+    assert run.call_args.args[1:] == ("cli-demo", "Modify pricing.py", None)
+    logger.remove()
 
 
 def test_main_inference_failure_closes_every_initialized_client(

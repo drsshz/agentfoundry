@@ -15,19 +15,23 @@ from agentfoundry.storage.errors import StorageConnectionError
 type PostgresConnectionPool = ConnectionPool[Connection[TupleRow]]
 
 
+def connection_options(settings: Settings) -> dict[str, str | int]:
+    return {
+        "host": settings.postgres_host,
+        "port": settings.postgres_port,
+        "dbname": settings.postgres_db,
+        "user": settings.postgres_user,
+        "password": settings.postgres_password.get_secret_value(),
+        "connect_timeout": settings.postgres_connect_timeout_seconds,
+        "application_name": APPLICATION_NAME,
+    }
+
+
 def create_connection_pool(settings: Settings) -> PostgresConnectionPool:
     """Create and open a bounded PostgreSQL connection pool."""
     pool: PostgresConnectionPool = ConnectionPool(
         conninfo="",
-        kwargs={
-            "host": settings.postgres_host,
-            "port": settings.postgres_port,
-            "dbname": settings.postgres_db,
-            "user": settings.postgres_user,
-            "password": settings.postgres_password.get_secret_value(),
-            "connect_timeout": settings.postgres_connect_timeout_seconds,
-            "application_name": APPLICATION_NAME,
-        },
+        kwargs=connection_options(settings),
         min_size=POSTGRES_POOL_MIN_SIZE,
         max_size=POSTGRES_POOL_MAX_SIZE,
         timeout=settings.postgres_pool_timeout_seconds,

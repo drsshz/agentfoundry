@@ -1,7 +1,7 @@
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     )
     qdrant_timeout_seconds: int = Field(default=5, gt=0, le=60)
 
+    rag_chunk_size: int = Field(default=400, gt=0)
+    rag_chunk_overlap: int = Field(default=50, ge=0)
+    rag_analysis_context_tokens: int = Field(default=4096, ge=128, le=131072)
+    rag_analysis_max_generation_tokens: int = Field(default=640, gt=0, le=8192)
+
     ollama_host: str = Field(default="ollama", min_length=1)
     ollama_port: int = Field(default=11434, gt=0, le=65535)
     ollama_base_url: AnyHttpUrl | None = None
@@ -67,6 +72,10 @@ class Settings(BaseSettings):
     ollama_num_threads: int = Field(default=4, gt=0, le=64)
     ollama_context_tokens: int = Field(default=2048, ge=128, le=131072)
     ollama_max_generation_tokens: int = Field(default=256, gt=0, le=8192)
+    coding_context_tokens: int = Field(default=2048, ge=128, le=131072)
+    coding_max_generation_tokens: int = Field(default=256, gt=0, le=8192)
+    coding_timeout_seconds: int = Field(default=180, gt=0, le=3600)
+    workspace_root: Path = Path("/workspaces")
     embedding_dimensions: int = Field(default=768, gt=0, le=8192)
 
     decider_host: str = Field(default="decider", min_length=1)
@@ -94,6 +103,26 @@ class Settings(BaseSettings):
     )
     decider_connect_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     decider_timeout_seconds: float = Field(default=60.0, gt=0, le=3600)
+
+    @model_validator(mode="after")
+    def validate_chunk_overlap(self) -> Self:
+        if self.rag_chunk_overlap >= self.rag_chunk_size:
+            raise ValueError("RAG chunk overlap must be smaller than chunk size")
+        return self
+
+    @property
+    def ollama_prompt_budget(self) -> int:
+        """Available estimated input tokens after output and template reserves."""
+        return self.ollama_context_tokens - self.ollama_max_generation_tokens - 128
+
+    @property
+    def rag_analysis_prompt_budget(self) -> int:
+        """Available estimated analysis input tokens after output/template reserves."""
+        return (
+            self.rag_analysis_context_tokens
+            - self.rag_analysis_max_generation_tokens
+            - 128
+        )
 
     @property
     def ollama_api_base_url(self) -> str:

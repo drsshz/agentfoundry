@@ -115,7 +115,9 @@ def test_ollama_pull_and_chat_build_expected_requests() -> None:
                 "model": "chat:v1",
                 "message": {"role": "assistant", "content": "Hello"},
                 "done": True,
+                "load_duration": 5,
                 "prompt_eval_count": 4,
+                "prompt_eval_duration": 6,
                 "eval_count": 2,
                 "total_duration": 3,
                 "eval_duration": 2,
@@ -126,8 +128,12 @@ def test_ollama_pull_and_chat_build_expected_requests() -> None:
     client = OllamaClient(settings, http_client=make_client(httpx.MockTransport(handle)))
     client.pull_model("chat:v1")
     result = client.chat("Hi", system="Be concise")
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    client.chat("Return the requested schema.", format=schema)
     assert result.message.content == "Hello"
     assert result.eval_count == 2
+    assert result.load_duration == 5
+    assert result.prompt_eval_duration == 6
     assert json.loads(requests[0].content) == {"name": "chat:v1", "stream": False}
     chat_payload = json.loads(requests[1].content)
     assert chat_payload["model"] == "chat:v1"
@@ -142,6 +148,9 @@ def test_ollama_pull_and_chat_build_expected_requests() -> None:
         "num_ctx": 2048,
         "num_predict": 256,
     }
+    assert "format" not in chat_payload
+    structured_payload = json.loads(requests[2].content)
+    assert structured_payload["format"] == schema
 
 
 def test_ollama_chat_validation_and_custom_model() -> None:

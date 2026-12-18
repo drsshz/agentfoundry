@@ -1,188 +1,163 @@
 # AgentFoundry
 
-AgentFoundry uses Strands Decider to [route requests](#intent-routing) to
-chat, document retrieval, or coding assistance. It runs on CPU with Docker
-Compose. Without arguments, the CLI checks authenticated PostgreSQL and
-Qdrant access, Ollama model availability, and Decider readiness, then
-prints a greeting. See the [product roadmap](ROADMAP.md) for planned features.
+AgentFoundry is a local AI agent workspace. It routes requests to chat, PDF
+retrieval or coding, persists conversations and approvals, and lets you review
+every proposed source change before applying it.
+
+## Capabilities
+
+- **Chat:** intent routing with Strands Decider, Mistral responses and saved
+  conversation history.
+- **PDF question answering:** upload one or more PDFs, select indexed documents,
+  ask factual or document-wide questions, and inspect page citations.
+- **Local coding:** browse authorized workspaces, select source context, ask
+  Aider for a patch, inspect its diff, then separately approve generation and
+  application.
+- **Persistent workflows:** LangGraph checkpoints and conversation records use
+  the existing PostgreSQL service; Qdrant stores document vectors.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    app[AgentFoundry CLI] -->|PostgreSQL protocol| postgres[(PostgreSQL 17)]
-    app -->|Authenticated REST API| qdrant[(Qdrant 1.20)]
-    app -->|Local HTTP API| ollama[Ollama CPU inference by default]
-    app -->|SystemOne HTTP API| decider[Strands Decider CPU]
-    modelinit[One-shot model initializer] --> ollama
-    modelinit -->|Pinned Hugging Face snapshots| hf[(Hugging Face cache)]
-    ollama -->|Model registry downloads| registry((Ollama registry))
-    modelinit -->|Checkpoint downloads| hub((Hugging Face Hub))
-    postgres --> pgvol[(postgres-data)]
-    qdrant --> qvol[(qdrant-data)]
-    ollama --> ollamavol[(ollama-models)]
-    decider --> hf
+    browser[Browser UI] --> app[AgentFoundry API and workflow]
+    cli[AgentFoundry CLI] --> app
+    app --> decider[Strands Decider]
+    app --> ollama[Ollama: Mistral, Nomic, Qwen Coder]
+    app --> postgres[(PostgreSQL: conversations and checkpoints)]
+    app --> qdrant[(Qdrant: PDF chunks and vectors)]
+    app --> aider[Aider: selected local files]
+    init[One-shot model initialization] --> ollama
+    init --> cache[(Persistent model caches)]
 ```
 
-- PostgreSQL and Qdrant share only the private, internal `storage` network.
-  Their ports are not published to the host.
-- The application and inference services use a separate internal `inference`
-  network. Ollama and the one-shot initializer also join `downloads`, the only
-  network with outbound access. Decider runs with Hugging Face offline mode
-  after initialization.
-- Ollama cloud inference is disabled in the default deployment. Docker Ollama
-  and Decider use CPU inference; no GPU runtime or paid inference service is
-  required.
-- Named volumes `postgres-data`, `qdrant-data`, `ollama-models`, and
-  `huggingface-cache` persist database data and downloaded model files across
-  container recreation.
+## Technology
 
-## Local models
+Python 3.13, FastAPI, LangGraph, Pydantic Settings, Loguru, PostgreSQL 17,
+Qdrant 1.20, Ollama, Strands Decider, Aider 0.86.2 in an isolated Python 3.12
+environment, uv, and Docker Compose. The web interface is plain HTML, CSS and
+JavaScript.
 
-The initializer checks the Ollama inventory and pulls only tags that are
-missing. It downloads the pinned Strands Decider checkpoint and its base-model
-snapshot into the shared Hugging Face cache. Compose starts AgentFoundry only
-after PostgreSQL and Qdrant report healthy, initialization exits successfully,
-and the Decider `/ping` readiness endpoint responds.
+## Runtime requirements
 
-| Purpose        | Ollama tag / checkpoint                                                                                                                                                     |              Registry size | Quantization / format                                 | License    |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------: | ----------------------------------------------------- | ---------- |
-| Chat           | [`mistral:7b-instruct-v0.3-q4_K_M`](https://ollama.com/library/mistral/tags)                                                                                                |                     4.4 GB | Q4_K_M                                                | Apache-2.0 |
-| Embeddings     | [`nomic-embed-text:v1.5`](https://ollama.com/library/nomic-embed-text/tags)                                                                                                 |                     274 MB | FP16, 768 dimensions                                  | Apache-2.0 |
-| Code           | [`qwen2.5-coder:7b-instruct-q4_K_M`](https://ollama.com/library/qwen2.5-coder/tags)                                                                                         |                     4.7 GB | Q4_K_M                                                | Apache-2.0 |
-| Intent choices | [`StrandsAgents/strands-decider-2B-qwen3.5-v1-2610`](https://huggingface.co/StrandsAgents/strands-decider-2B-qwen3.5-v1-2610) at `4d27d8d7edcfd6616806c8684e20e2673684e283` | ~4.8 GB with base snapshot | Adapter and Qwen3.5 base; about 9 GB CPU FP32 weights | Apache-2.0 |
+Use Docker Engine or Docker Desktop with the Compose v2 plugin. First startup
+needs internet access to build images and download several gigabytes of model
+files. Allocate roughly 16 GiB of Docker memory for the configured local models;
+CPU inference latency depends on the host. The Docker CPU setup has been verified
+on ARM64. AMD64 has not been verified yet. AgentFoundry itself needs no host
+Python installation or native model runtime.
 
-Ollama registry manifest digest prefixes are `6577803aa9a0` for Mistral,
-`0a109f422b47` for Nomic, and `dae161e27b0e` for Qwen Coder. The integration
-suite reads the complete manifest digest, byte size, and quantization from the
-running Ollama API so registry changes are visible in its output. The Hugging
-Face model and base commits are pinned in `.env.example`.
+## Quick start
 
-The two smallest Strands Decider candidates have the same Apache-2.0 license and
-run on CPU, but have different memory requirements:
-
-| Candidate                                                                                 | CPU support and memory                             |                                Hub weight size | Pinned runtime dependencies                                         |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------: | ------------------------------------------------------------------- |
-| Qwen v1 (selected)                                                                        | CPU FP32; about 9 GB of weights                    | 234 MB adapter/head plus 4.56 GB base snapshot | `strands-decider==0.5.0`, `torch==2.9.1+cpu`, `torchvision==0.24.1` |
-| [Gemma 4 E2B v2](https://huggingface.co/StrandsAgents/strands-decider-E2B-gemma4-v2-2611) | CPU supported, slower; about 19 GB of FP32 weights |                                10.3 GB in BF16 | Same runtime dependencies                                           |
-
-Gemma v2 needs more memory than this Docker engine's 15.66 GiB container limit,
-while the selected Qwen model is a better fit. Both use the same published
-Strands Decider server package and CPU-only PyTorch runtime in this lockfile.
-Model packages and transitive dependencies live in a dedicated `decider/`
-lockfile and image; the application does not install ML frameworks.
-
-## Deployment
-
-Prerequisites: Docker Engine or Docker Desktop with the Compose v2 plugin,
-internet access for the first image/model downloads, and sufficient disk and
-memory for the model caches. No native model runtime, `.env` file, Ollama pull,
-database setup, or other initialization command is needed.
+From the repository root:
 
 ```sh
-docker compose up
+docker compose up --build -d --wait
 ```
 
-On first startup Compose builds the application and Decider images, starts
-PostgreSQL, Qdrant and Ollama, then automatically fetches missing model files.
-The initial downloads are several gigabytes and can take time. Later startups
-reuse the named volumes. `docker compose ps` shows service health and the
-one-shot `model-init` exit status. `docker compose down` stops containers but
-preserves all four data/model volumes. Do not run `docker compose down
---volumes` on an installation whose data should be retained.
+Compose starts PostgreSQL, Qdrant, Ollama, Decider, model initialization and the
+AgentFoundry app. It initializes missing models automatically. No database
+setup or manual model-pull command is required. Later starts reuse named
+volumes.
 
-The built-in PostgreSQL password and Qdrant API key are public development
-defaults. Change them in an untracked `.env` file before using a shared
-deployment. Never commit real credentials.
+Open the web interface at **[http://localhost:8080](http://localhost:8080)**.
+The API docs are at [http://localhost:8080/docs](http://localhost:8080/docs)
+and health is at [http://localhost:8080/health](http://localhost:8080/health).
 
-## Intent routing
+The app has no login and is intended for local use; Compose binds its web port
+to loopback. Development credentials are public defaults. Use a private local
+`.env` file with changed credentials before sharing access. If `.env` already
+exists, edit it carefully; do not overwrite it with `.env.example`.
 
-Rebuild the app image and start Decider if it isn't already running.
-On first use, Compose also starts the dependencies that populate the model caches.
+## Chat demonstration
+
+In the web interface, send a request such as:
+
+> Explain pessimistic locking in one paragraph.
+
+AgentFoundry shows the selected route, confidence and response. For persistent
+CLI conversation continuity, use the same thread ID:
 
 ```sh
-docker compose build app
-docker compose up -d --wait decider
+docker compose exec app agentfoundry --run "Explain pessimistic locking" --thread-id portfolio-chat
+docker compose exec app agentfoundry --run "What did I just ask you?" --thread-id portfolio-chat
 ```
 
-Run these examples from the repository root. Decider chooses directly
-between `chat` for general questions and explanations, `rag` for requests
-that require information from indexed documents, and `code` for coding
-tasks and software changes.
+## PDF and RAG demonstration
+
+Upload PDFs from the left-side document panel, select the documents to search,
+and ask for a fact or a document-wide summary. The interface accepts multiple
+files and shows page and chunk counts. Small documents can be analyzed as a
+whole; specific questions use semantic retrieval. Answers include source pages.
+Selectable PDF text is supported; OCR is not.
+
+The standalone CLI can read files inside the mounted workspace. For example,
+place a PDF at `workspaces/research/report.pdf`, then run:
 
 ```sh
-docker compose run --rm --no-deps --pull never app agentfoundry --route "What is the difference between optimistic and pessimistic locking?"
-docker compose run --rm --no-deps --pull never app agentfoundry --route "Summarize the uploaded document and explain its main findings."
-docker compose run --rm --no-deps --pull never app agentfoundry --route "Add an idempotency key to the payment endpoint in this Python repository."
+docker compose exec app agentfoundry --ingest /workspaces/research/report.pdf
+docker compose exec app agentfoundry --ask "What are the report's main findings?"
 ```
 
-`--route` calls only Decider. It prints the selected route, confidence
-from 0 to 1, and request latency in seconds, excluding container startup.
-The CLI stops at the decision. It does not retrieve documents or edit files.
+Repeated ingestion of identical content is idempotent. Changing chunk size,
+overlap or embedding model may require reindexing.
 
-## Local development
+## Local coding and approvals
 
-Prerequisites: Python 3.13.18 and uv. Install the project and development
-dependencies, run unit tests, and build the source distribution and wheel:
+Choose **Pricing Demo**, select `pricing.py` as Aider context, and describe a
+small change. First approve Aider's execution, inspect the proposed diff, then
+approve applying it. Rejecting at either step leaves the workspace unchanged.
+The app does not automatically run generated code. Workspace identity, selected
+paths and original file hashes are checked again before patch application.
+
+The browser also supports multi-file context selection for local projects.
+Aider receives only selected files, with relative paths preserved; it does not
+copy the whole repository. Inspect the selected context and each proposed diff
+before approval.
+
+## Local workspace configuration
+
+By default, host directory `./workspaces` is mounted read/write at
+`/workspaces` in the app container. Put one authorized project in each direct
+child directory. For example, `workspaces/my-project` appears in the workspace
+selector. Coding requires a Git repository with an initial commit; existing
+uncommitted changes are allowed and preserved. Do not mount your home directory
+or folders containing credentials.
+
+To use a different dedicated host folder, set this in your private `.env`:
+
+```dotenv
+AGENTFOUNDRY_WORKSPACE_ROOT=/absolute/path/to/authorized-projects
+```
+
+The built-in **Pricing Demo** lives at `/workspace/demo` in the persistent
+`coding-demo` volume, separate from the host bind mount.
+
+## Useful commands
 
 ```sh
-uv sync --locked
-uv run pytest --cov=agentfoundry --cov-branch --cov-report=term-missing
-uv build
+docker compose ps
+docker compose logs -f app
+docker compose config -q
+docker compose exec app agentfoundry --help
+docker compose exec app agentfoundry --route "Explain pessimistic locking"
+docker compose down
 ```
 
-The regular unit suite does not require Docker or model downloads. Existing
-storage integration tests use a unique Compose project and isolated temporary
-volumes:
+`docker compose down` stops containers but preserves PostgreSQL, Qdrant, model,
+checkpoint and workspace volumes. Avoid `docker compose down -v` if you want to
+keep data. For local development and tests, install uv, then run `uv sync --group dev`
+and `uv run pytest -q`.
 
-```sh
-bash scripts/test-integration.sh
-```
+## Limitations
 
-To run real local inference tests against the configured Compose services:
+- The API is unauthenticated and designed for loopback-only use.
+- Inference is serial and CPU-bound; longer document analysis and code proposals
+  can take time.
+- PDF extraction is text-only; scanned documents need OCR outside this MVP.
+- Coding uses path, content and diff checks, not a complete sandbox or secret
+  scanner. Review patches before applying them.
+- Concurrent requests on the same workflow thread are unsupported.
+- AMD64 deployment and browser automation have not been verified.
 
-```sh
-bash scripts/test-model-integration.sh
-```
-
-The model integration script uses the regular project and persistent model
-caches. It temporarily stops one model service while testing the other to keep
-CPU model memory bounded, then recreates both containers and checks cached
-models and readiness without repeating generation. It never removes volumes
-and restores the default Compose stack even if a test fails or is interrupted. Integration
-requests are limited to four CPU threads, a 512-token context, 16 generated
-tokens, and a 120-second end-to-end request timeout; each test has a 150-second
-deadline. Tests report model manifest digests and sizes, cold and warm Mistral
-timings, embedding timings, Decider latency, and generated-token rate where
-Ollama reports token counts. Container memory can be inspected while inference
-runs with `docker stats --no-stream`.
-
-## Configuration
-
-`.env.example` contains local defaults for credentials, model tags, Ollama CPU
-thread/context/token limits, timeouts, embedding size, Hugging Face revisions,
-and the Decider port/thread count. Copy it to `.env` to override values.
-`AGENTFOUNDRY_OLLAMA_BASE_URL` can select an alternate Ollama endpoint;
-application clients otherwise use Compose DNS at `ollama:11434`. The Decider
-endpoint defaults to Compose DNS at `decider:8000`; infrastructure ports remain
-internal to Docker.
-
-The Python clients enforce end-to-end HTTP deadlines, validate API responses
-and embedding vectors, and close each production request transport after use.
-PostgreSQL operations use authenticated SQL and Qdrant uses its configured API
-key. Model service healthchecks only establish service readiness; the
-application's authenticated storage checks remain separate.
-
-## Troubleshooting and shutdown
-
-- Check readiness and state with `docker compose ps` and logs with
-  `docker compose logs app model-init postgres qdrant ollama decider`.
-- Watch downloads and startup with `docker compose logs -f model-init ollama
-decider`.
-- If a model pull fails, restart normally with `docker compose up`; the
-  initializer checks persistent caches and resumes missing tags.
-- If a credential was changed after PostgreSQL initialized its volume, update
-  the role password in PostgreSQL or use a separate test project. Changing
-  `POSTGRES_PASSWORD` alone does not change an existing database role.
-- Stop the platform with Ctrl+C or `docker compose down`. Both preserve named
-  volumes.
+See [ROADMAP.md](ROADMAP.md) for implemented scope and deferred work.

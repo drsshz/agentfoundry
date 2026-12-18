@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from math import isfinite
 from typing import Literal, NoReturn
 
@@ -47,10 +47,12 @@ class OllamaChatResult(BaseModel):
     model: str
     message: OllamaMessage
     done: bool
+    load_duration: int | None = Field(default=None, ge=0)
     prompt_eval_count: int | None = Field(default=None, ge=0)
+    prompt_eval_duration: int | None = Field(default=None, ge=0)
     eval_count: int | None = Field(default=None, ge=0)
-    total_duration: int | None = Field(default=None, ge=0)
     eval_duration: int | None = Field(default=None, ge=0)
+    total_duration: int | None = Field(default=None, ge=0)
 
 
 class OllamaEmbeddings(BaseModel):
@@ -125,27 +127,34 @@ class OllamaClient:
         *,
         model: str | None = None,
         system: str | None = None,
+        history: Sequence[OllamaMessage] = (),
+        context_tokens: int | None = None,
+        max_generation_tokens: int | None = None,
+        format: Mapping[str, object] | None = None,
     ) -> OllamaChatResult:
         """Run one non-streaming chat completion."""
         messages: list[OllamaMessage] = []
         if system is not None:
             messages.append(OllamaMessage(role="system", content=system))
+        messages.extend(history)
         messages.append(OllamaMessage(role="user", content=prompt))
-        payload = self._request(
-            "POST",
-            "/api/chat",
-            {
-                "model": model or self._settings.ollama_chat_model,
-                "messages": [message.model_dump() for message in messages],
-                "stream": False,
-                "options": {
-                    "temperature": 0,
-                    "num_thread": self._settings.ollama_num_threads,
-                    "num_ctx": self._settings.ollama_context_tokens,
-                    "num_predict": self._settings.ollama_max_generation_tokens,
-                },
+        request_payload: dict[str, object] = {
+            "model": model or self._settings.ollama_chat_model,
+            "messages": [message.model_dump() for message in messages],
+            "stream": False,
+            "options": {
+                "temperature": 0,
+                "num_thread": self._settings.ollama_num_threads,
+                "num_ctx": context_tokens or self._settings.ollama_context_tokens,
+                "num_predict": (
+                    max_generation_tokens
+                    or self._settings.ollama_max_generation_tokens
+                ),
             },
-        )
+        }
+        if format is not None:
+            request_payload["format"] = dict(format)
+        payload = self._request("POST", "/api/chat", request_payload)
         try:
             return OllamaChatResult.model_validate(payload)
         except ValidationError:
