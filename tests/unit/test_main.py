@@ -8,6 +8,9 @@ from qdrant_client import QdrantClient
 
 import agentfoundry
 from agentfoundry import main
+from agentfoundry.inference.decider import DeciderClient
+from agentfoundry.inference.errors import InferenceServiceError
+from agentfoundry.inference.ollama import OllamaClient
 from agentfoundry.settings import Settings
 from agentfoundry.storage.errors import StorageConnectionError
 from agentfoundry.storage.postgres import PostgresConnectionPool
@@ -27,6 +30,33 @@ class FakeQdrantClient:
         self.closed = True
 
 
+class FakeOllamaClient:
+    closed = False
+    models: set[str] | None = None
+    failure = False
+
+    def verify_connection(self) -> None:
+        return None
+
+    def require_models(self, models: set[str]) -> None:
+        self.models = models
+        if self.failure:
+            raise InferenceServiceError("Ollama is missing required models: sample")
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeDeciderClient:
+    closed = False
+
+    def verify_connection(self) -> None:
+        return None
+
+    def close(self) -> None:
+        self.closed = True
+
+
 def test_main(
     capsys: CaptureFixture[str],
     monkeypatch: MonkeyPatch,
@@ -35,6 +65,8 @@ def test_main(
     monkeypatch.chdir(tmp_path)
     pool = FakePool()
     qdrant = FakeQdrantClient()
+    ollama = FakeOllamaClient()
+    decider = FakeDeciderClient()
 
     def fake_create_pool(_settings: Settings) -> PostgresConnectionPool:
         return cast(PostgresConnectionPool, pool)
@@ -50,6 +82,12 @@ def test_main(
 
     def fake_verify_qdrant(_client: QdrantClient) -> None:
         return None
+
+    def fake_create_ollama(_settings: Settings) -> OllamaClient:
+        return cast(OllamaClient, ollama)
+
+    def fake_create_decider(_settings: Settings) -> DeciderClient:
+        return cast(DeciderClient, decider)
 
     monkeypatch.setattr(
         agentfoundry,
@@ -71,15 +109,24 @@ def test_main(
         "verify_qdrant_connection",
         fake_verify_qdrant,
     )
+    monkeypatch.setattr(agentfoundry, "OllamaClient", fake_create_ollama)
+    monkeypatch.setattr(agentfoundry, "DeciderClient", fake_create_decider)
 
     try:
-        main()
+        main([])
 
         captured = capsys.readouterr()
 
         assert captured.out == "Hello from agentfoundry!\n"
         assert pool.closed is True
         assert qdrant.closed is True
+        assert ollama.closed is True
+        assert decider.closed is True
+        assert ollama.models == {
+            "mistral:7b-instruct-v0.3-q4_K_M",
+            "nomic-embed-text:v1.5",
+            "qwen2.5-coder:7b-instruct-q4_K_M",
+        }
     finally:
         logger.remove()
 
@@ -92,6 +139,7 @@ def test_main_storage_failure_closes_resources_without_greeting(
     monkeypatch.chdir(tmp_path)
     pool = FakePool()
     qdrant = FakeQdrantClient()
+    ollama = FakeOllamaClient()
 
     def fake_create_pool(_settings: Settings) -> PostgresConnectionPool:
         return cast(PostgresConnectionPool, pool)
@@ -104,6 +152,9 @@ def test_main_storage_failure_closes_resources_without_greeting(
 
     def fake_create_qdrant(_settings: Settings) -> QdrantClient:
         return cast(QdrantClient, qdrant)
+
+    def fake_create_ollama(_settings: Settings) -> OllamaClient:
+        return cast(OllamaClient, ollama)
 
     monkeypatch.setattr(
         agentfoundry,
@@ -129,10 +180,11 @@ def test_main_storage_failure_closes_resources_without_greeting(
         "verify_qdrant_connection",
         fail_qdrant_check,
     )
+    monkeypatch.setattr(agentfoundry, "OllamaClient", fake_create_ollama)
 
     try:
         with pytest.raises(SystemExit) as raised:
-            main()
+            main([])
 
         captured = capsys.readouterr()
         assert raised.value.code == 1
@@ -140,5 +192,66 @@ def test_main_storage_failure_closes_resources_without_greeting(
         assert "Unauthorized" in captured.err
         assert pool.closed is True
         assert qdrant.closed is True
+        assert ollama.closed is False
+    finally:
+        logger.remove()
+
+
+def test_main_inference_failure_closes_every_initialized_client(
+    capsys: CaptureFixture[str],
+    monkeypatch: MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    pool = FakePool()
+    qdrant = FakeQdrantClient()
+    ollama = FakeOllamaClient()
+
+    def fake_create_pool(_settings: Settings) -> PostgresConnectionPool:
+        return cast(PostgresConnectionPool, pool)
+
+    def fake_verify_postgres(
+        _pool: PostgresConnectionPool,
+        _settings: Settings,
+    ) -> None:
+        return None
+
+    def fake_create_qdrant(_settings: Settings) -> QdrantClient:
+        return cast(QdrantClient, qdrant)
+
+    def fake_verify_qdrant(_client: QdrantClient) -> None:
+        return None
+
+    def fake_create_ollama(_settings: Settings) -> OllamaClient:
+        return cast(OllamaClient, ollama)
+
+    monkeypatch.setattr(
+        agentfoundry,
+        "create_connection_pool",
+        fake_create_pool,
+    )
+    monkeypatch.setattr(
+        agentfoundry, "verify_postgres_connection", fake_verify_postgres
+    )
+    monkeypatch.setattr(
+        agentfoundry,
+        "create_qdrant_client",
+        fake_create_qdrant,
+    )
+    monkeypatch.setattr(
+        agentfoundry, "verify_qdrant_connection", fake_verify_qdrant
+    )
+    monkeypatch.setattr(agentfoundry, "OllamaClient", fake_create_ollama)
+    ollama.failure = True
+
+    try:
+        with pytest.raises(SystemExit) as raised:
+            main([])
+
+        assert raised.value.code == 1
+        assert capsys.readouterr().out == ""
+        assert pool.closed is True
+        assert qdrant.closed is True
+        assert ollama.closed is True
     finally:
         logger.remove()

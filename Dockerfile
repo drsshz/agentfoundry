@@ -60,3 +60,18 @@ COPY --from=builder /app/.venv /app/.venv
 USER 10001:10001
 
 CMD ["agentfoundry"]
+
+FROM builder AS model-init
+
+RUN uv sync --locked --no-dev --extra model-init --no-editable \
+    && useradd --create-home --user-group --uid 10001 agentfoundry \
+    && mkdir -p /var/cache/huggingface \
+    && chown -R 10001:10001 /app /var/cache/huggingface
+
+ENV HOME=/home/agentfoundry \
+    HF_HOME=/var/cache/huggingface \
+    HF_HUB_CACHE=/var/cache/huggingface/hub
+
+USER 10001:10001
+
+ENTRYPOINT ["agentfoundry-model-init"]

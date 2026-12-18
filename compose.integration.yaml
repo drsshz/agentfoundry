@@ -29,3 +29,78 @@ services:
         condition: service_healthy
     networks:
       - storage
+
+  model-integration:
+    image: agentfoundry-test:0.1.0
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: integration
+    profiles:
+      - model-integration
+    environment:
+      AGENTFOUNDRY_ENVIRONMENT: test
+      AGENTFOUNDRY_OLLAMA_HOST: ollama
+      AGENTFOUNDRY_OLLAMA_PORT: "11434"
+      AGENTFOUNDRY_OLLAMA_BASE_URL: ${AGENTFOUNDRY_OLLAMA_BASE_URL:-http://ollama:11434}
+      AGENTFOUNDRY_OLLAMA_CHAT_MODEL: ${AGENTFOUNDRY_OLLAMA_CHAT_MODEL:-mistral:7b-instruct-v0.3-q4_K_M}
+      AGENTFOUNDRY_OLLAMA_EMBEDDING_MODEL: ${AGENTFOUNDRY_OLLAMA_EMBEDDING_MODEL:-nomic-embed-text:v1.5}
+      AGENTFOUNDRY_OLLAMA_CODE_MODEL: ${AGENTFOUNDRY_OLLAMA_CODE_MODEL:-qwen2.5-coder:7b-instruct-q4_K_M}
+      AGENTFOUNDRY_OLLAMA_TIMEOUT_SECONDS: "120"
+      AGENTFOUNDRY_OLLAMA_NUM_THREADS: "4"
+      AGENTFOUNDRY_OLLAMA_CONTEXT_TOKENS: "512"
+      AGENTFOUNDRY_OLLAMA_MAX_GENERATION_TOKENS: "16"
+      AGENTFOUNDRY_EMBEDDING_DIMENSIONS: ${AGENTFOUNDRY_EMBEDDING_DIMENSIONS:-768}
+      AGENTFOUNDRY_DECIDER_HOST: decider
+      AGENTFOUNDRY_DECIDER_PORT: ${AGENTFOUNDRY_DECIDER_PORT:-8000}
+      AGENTFOUNDRY_DECIDER_TIMEOUT_SECONDS: ${AGENTFOUNDRY_DECIDER_TIMEOUT_SECONDS:-60}
+    command:
+      - pytest
+      - -o
+      - addopts=
+      - -m
+      - model_integration
+      - -s
+      - -k
+      - not strands_decider_intent_choice
+      - tests/integration/test_model_integration.py
+    depends_on:
+      ollama:
+        condition: service_healthy
+      model-init:
+        condition: service_completed_successfully
+    networks:
+      - inference
+
+  decider-integration:
+    image: agentfoundry-test:0.1.0
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: integration
+    profiles:
+      - model-integration
+    environment:
+      AGENTFOUNDRY_ENVIRONMENT: test
+      AGENTFOUNDRY_DECIDER_HOST: decider
+      AGENTFOUNDRY_DECIDER_PORT: ${AGENTFOUNDRY_DECIDER_PORT:-8000}
+      AGENTFOUNDRY_DECIDER_TIMEOUT_SECONDS: "120"
+    command:
+      - pytest
+      - -o
+      - addopts=
+      - -m
+      - model_integration
+      - -s
+      - -k
+      - strands_decider_intent_choice
+      - tests/integration/test_model_integration.py
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+      decider:
+        condition: service_healthy
+    networks:
+      - inference

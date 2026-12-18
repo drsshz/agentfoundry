@@ -13,17 +13,22 @@ dependencies = [
   "pydantic-settings>=2.16.4",
   "psycopg[binary,pool]>=3.3.2",
   "qdrant-client>=1.20.1",
+  "httpx>=0.28.1,<1",
 ]
 
 [project.scripts]
 agentfoundry = "agentfoundry:main"
+agentfoundry-model-init = "agentfoundry.model_init:main"
+
+[project.optional-dependencies]
+model-init = ["huggingface-hub==1.5.0"]
 
 [build-system]
 requires = ["uv_build>=0.13.17,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["pytest>=9.2.0", "pytest-cov>=7.1.0"]
+dev = ["huggingface-hub==1.5.0", "pytest>=9.2.0", "pytest-cov>=7.1.0"]
 
 [tool.pyright]
 pythonVersion = "3.13"
@@ -36,7 +41,10 @@ venv = ".venv"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config -m 'not integration'"
 
-markers = ["integration: Tests requiring external services"]
+markers = [
+  "integration: Tests requiring external services",
+  "model_integration: Tests that run actual local model inference",
+]
 
 [tool.coverage.run]
 source = ["agentfoundry"]
