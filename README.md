@@ -1,5 +1,12 @@
 # AgentFoundry
 
+[![Unit tests](https://github.com/drsshz/agentfoundry/actions/workflows/unit-tests.yml/badge.svg?branch=master)](https://github.com/drsshz/agentfoundry/actions/workflows/unit-tests.yml)
+![Python 3.13](https://img.shields.io/badge/Python-3.13-blue)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED)
+![Local inference](https://img.shields.io/badge/Inference-local-green)
+
+**A local AI workspace for routed chat, cited PDF answers and human-reviewed code changes.**
+
 AgentFoundry is a local AI agent workspace. It routes requests to chat, PDF
 retrieval or coding, persists conversations and approvals, and lets you review
 every proposed source change before applying it.
@@ -15,6 +22,19 @@ every proposed source change before applying it.
   application.
 - **Persistent workflows:** LangGraph checkpoints and conversation records use
   the existing PostgreSQL service; Qdrant stores document vectors.
+
+## Portfolio walkthrough
+
+After starting the stack, open the web interface and try these three flows.
+
+| Flow | Try it | What to look for |
+| --- | --- | --- |
+| Chat | Ask about pessimistic locking, then ask what you just discussed. | Intent route and restored conversation context |
+| PDF RAG | Upload a text-based PDF, select it, and ask about its contents. | Retrieved evidence and page citations |
+| Coding | Select Pricing Demo and request a small change to `pricing.py`. | Execution approval, a proposed diff, and separate apply approval |
+
+The coding demo changes the persistent demo workspace only after approval.
+Use a disposable local workspace for experiments.
 
 ## Architecture
 
@@ -148,6 +168,13 @@ docker compose down
 checkpoint and workspace volumes. Avoid `docker compose down -v` if you want to
 keep data. For local development and tests, install uv, then run `uv sync --group dev`
 and `uv run pytest -q`.
+
+## Verification
+
+Run the offline unit suite with `uv run --locked --group dev pytest -q`.
+GitHub Actions runs this suite on pushes to `master` and pull requests.
+The Docker CPU workflow was verified on ARM64. Model-backed integration tests
+require the running stack and are not part of the CI job.
 
 ## Limitations
 
