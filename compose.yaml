@@ -1,0 +1,334 @@
+name: agentfoundry
+
+x-agentfoundry-environment: &agentfoundry-environment
+  AGENTFOUNDRY_ENVIRONMENT: production
+  AGENTFOUNDRY_LOG_LEVEL: INFO
+  AGENTFOUNDRY_LOG_JSON: "true"
+  AGENTFOUNDRY_POSTGRES_HOST: postgres
+  AGENTFOUNDRY_POSTGRES_PORT: "5432"
+  AGENTFOUNDRY_POSTGRES_DB: ${AGENTFOUNDRY_POSTGRES_DB:-agentfoundry}
+  AGENTFOUNDRY_POSTGRES_USER: ${AGENTFOUNDRY_POSTGRES_USER:-agentfoundry}
+  AGENTFOUNDRY_POSTGRES_PASSWORD: ${AGENTFOUNDRY_POSTGRES_PASSWORD:-agentfoundry-dev-only}
+  AGENTFOUNDRY_QDRANT_HOST: qdrant
+  AGENTFOUNDRY_QDRANT_PORT: "6333"
+  AGENTFOUNDRY_QDRANT_API_KEY: ${AGENTFOUNDRY_QDRANT_API_KEY:-agentfoundry-dev-qdrant-key}
+  AGENTFOUNDRY_OLLAMA_HOST: ollama
+  AGENTFOUNDRY_OLLAMA_PORT: "11434"
+  AGENTFOUNDRY_OLLAMA_BASE_URL: ${AGENTFOUNDRY_OLLAMA_BASE_URL:-http://ollama:11434}
+  AGENTFOUNDRY_OLLAMA_CHAT_MODEL: ${AGENTFOUNDRY_OLLAMA_CHAT_MODEL:-mistral:7b-instruct-v0.3-q4_K_M}
+  AGENTFOUNDRY_OLLAMA_EMBEDDING_MODEL: ${AGENTFOUNDRY_OLLAMA_EMBEDDING_MODEL:-nomic-embed-text:v1.5}
+  AGENTFOUNDRY_OLLAMA_CODE_MODEL: ${AGENTFOUNDRY_OLLAMA_CODE_MODEL:-qwen2.5-coder:7b-instruct-q4_K_M}
+  AGENTFOUNDRY_OLLAMA_CONNECT_TIMEOUT_SECONDS: ${AGENTFOUNDRY_OLLAMA_CONNECT_TIMEOUT_SECONDS:-5}
+  AGENTFOUNDRY_OLLAMA_TIMEOUT_SECONDS: ${AGENTFOUNDRY_OLLAMA_TIMEOUT_SECONDS:-600}
+  AGENTFOUNDRY_OLLAMA_PULL_TIMEOUT_SECONDS: ${AGENTFOUNDRY_OLLAMA_PULL_TIMEOUT_SECONDS:-7200}
+  AGENTFOUNDRY_OLLAMA_STARTUP_TIMEOUT_SECONDS: ${AGENTFOUNDRY_OLLAMA_STARTUP_TIMEOUT_SECONDS:-300}
+  AGENTFOUNDRY_OLLAMA_NUM_THREADS: ${AGENTFOUNDRY_OLLAMA_NUM_THREADS:-4}
+  AGENTFOUNDRY_OLLAMA_CONTEXT_TOKENS: ${AGENTFOUNDRY_OLLAMA_CONTEXT_TOKENS:-2048}
+  AGENTFOUNDRY_OLLAMA_MAX_GENERATION_TOKENS: ${AGENTFOUNDRY_OLLAMA_MAX_GENERATION_TOKENS:-256}
+  AGENTFOUNDRY_EMBEDDING_DIMENSIONS: ${AGENTFOUNDRY_EMBEDDING_DIMENSIONS:-768}
+  AGENTFOUNDRY_DECIDER_HOST: decider
+  AGENTFOUNDRY_DECIDER_PORT: ${AGENTFOUNDRY_DECIDER_PORT:-8000}
+  AGENTFOUNDRY_DECIDER_MODEL_NAME: ${AGENTFOUNDRY_DECIDER_MODEL_NAME:-StrandsAgents/strands-decider-2B-qwen3.5-v1-2610}
+  AGENTFOUNDRY_DECIDER_MODEL_REVISION: ${AGENTFOUNDRY_DECIDER_MODEL_REVISION:-4d27d8d7edcfd6616806c8684e20e2673684e283}
+  AGENTFOUNDRY_DECIDER_BASE_MODEL_NAME: ${AGENTFOUNDRY_DECIDER_BASE_MODEL_NAME:-Qwen/Qwen3.5-2B-Base}
+  AGENTFOUNDRY_DECIDER_BASE_MODEL_REVISION: ${AGENTFOUNDRY_DECIDER_BASE_MODEL_REVISION:-b1485b2fa6dfa1287294f269f5fb618e03d52d7c}
+  AGENTFOUNDRY_DECIDER_MODEL_CACHE_PATH: /var/cache/huggingface/agentfoundry-decider
+  AGENTFOUNDRY_HUGGINGFACE_CACHE_PATH: /var/cache/huggingface
+  AGENTFOUNDRY_DECIDER_CONNECT_TIMEOUT_SECONDS: ${AGENTFOUNDRY_DECIDER_CONNECT_TIMEOUT_SECONDS:-5}
+  AGENTFOUNDRY_DECIDER_TIMEOUT_SECONDS: ${AGENTFOUNDRY_DECIDER_TIMEOUT_SECONDS:-60}
+services:
+  app:
+    image: agentfoundry:0.1.0
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    command:
+      [
+        uvicorn,
+        agentfoundry.api:app,
+        --host,
+        0.0.0.0,
+        --port,
+        "8000",
+        --workers,
+        "1",
+      ]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AGENTFOUNDRY_WEB_PORT:-8080}:8000"
+    labels:
+      dev.orbstack.http-port: "8000"
+      dev.orbstack.domains: agentfoundry.local
+    environment:
+      <<: *agentfoundry-environment
+      AGENTFOUNDRY_RAG_CHUNK_SIZE: ${AGENTFOUNDRY_RAG_CHUNK_SIZE:-400}
+      AGENTFOUNDRY_RAG_CHUNK_OVERLAP: ${AGENTFOUNDRY_RAG_CHUNK_OVERLAP:-50}
+      AGENTFOUNDRY_RAG_ANALYSIS_CONTEXT_TOKENS: ${AGENTFOUNDRY_RAG_ANALYSIS_CONTEXT_TOKENS:-4096}
+      AGENTFOUNDRY_RAG_ANALYSIS_MAX_GENERATION_TOKENS: ${AGENTFOUNDRY_RAG_ANALYSIS_MAX_GENERATION_TOKENS:-640}
+      AGENTFOUNDRY_CODING_CONTEXT_TOKENS: ${AGENTFOUNDRY_CODING_CONTEXT_TOKENS:-2048}
+      AGENTFOUNDRY_CODING_MAX_GENERATION_TOKENS: ${AGENTFOUNDRY_CODING_MAX_GENERATION_TOKENS:-256}
+      AGENTFOUNDRY_CODING_TIMEOUT_SECONDS: ${AGENTFOUNDRY_CODING_TIMEOUT_SECONDS:-180}
+      AGENTFOUNDRY_WORKSPACE_ROOT: /workspaces
+    volumes:
+      - coding-demo:/workspace/demo
+      - "${AGENTFOUNDRY_WORKSPACE_ROOT:-./workspaces}:/workspaces:rw"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      model-init:
+        condition: service_completed_successfully
+      decider:
+        condition: service_healthy
+    networks:
+      - storage
+      - inference
+      - monitoring
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          response = urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2);
+          exit(0 if response.status == 200 else 1)
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - monitoring
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    ports:
+      - target: 3000
+        published: "${AGENTFOUNDRY_GRAFANA_PORT:-3000}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    labels:
+      dev.orbstack.http-port: "3000"
+      dev.orbstack.domains: grafana-agentfoundry.local
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - monitoring
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  postgres:
+    image: postgres:17.12-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${AGENTFOUNDRY_POSTGRES_DB:-agentfoundry}
+      POSTGRES_USER: ${AGENTFOUNDRY_POSTGRES_USER:-agentfoundry}
+      POSTGRES_PASSWORD: ${AGENTFOUNDRY_POSTGRES_PASSWORD:-agentfoundry-dev-only}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - storage
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.4-unprivileged
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${AGENTFOUNDRY_QDRANT_API_KEY:-agentfoundry-dev-qdrant-key}
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks:
+      - storage
+    healthcheck:
+      # The image has Bash but no curl/wget; use Bash TCP streams and require HTTP 200.
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/6333;
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3;
+          IFS= read -r status <&3;
+          IFS=' ' read -r _ status _ <<< "$${status}";
+          [[ "$${status}" == "200" ]]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  ollama:
+    image: ollama/ollama:0.40.23@sha256:fd07cd63f1f4bd2243d7d85d1b1b0ab89404ce29f21ad87128bf5e75426c93d8
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MODELS: /root/.ollama/models
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: 30s
+    volumes:
+      - ollama-models:/root/.ollama
+    networks:
+      - inference
+      - downloads
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  model-init:
+    image: agentfoundry-model-init:0.1.0
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: model-init
+    environment:
+      <<: *agentfoundry-environment
+      HF_HOME: /var/cache/huggingface
+      HF_HUB_CACHE: /var/cache/huggingface/hub
+    depends_on:
+      ollama:
+        condition: service_healthy
+    volumes:
+      - huggingface-cache:/var/cache/huggingface
+    networks:
+      - inference
+      - downloads
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  decider:
+    image: agentfoundry-decider:0.1.0
+    pull_policy: build
+    build:
+      context: ./decider
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command:
+      - strands-decider
+      - serve
+      - /var/cache/huggingface/agentfoundry-decider/checkpoint
+      - --device
+      - cpu
+      - --host
+      - 0.0.0.0
+      - --port
+      - ${AGENTFOUNDRY_DECIDER_PORT:-8000}
+      - --max-concurrency
+      - "1"
+      - --no-warmup
+    environment:
+      DECIDER_PORT: ${AGENTFOUNDRY_DECIDER_PORT:-8000}
+      HF_HOME: /var/cache/huggingface
+      HF_HUB_CACHE: /var/cache/huggingface/hub
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: ${AGENTFOUNDRY_DECIDER_THREADS:-4}
+      MKL_NUM_THREADS: ${AGENTFOUNDRY_DECIDER_THREADS:-4}
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+    volumes:
+      - huggingface-cache:/var/cache/huggingface
+    networks:
+      - inference
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          response = urllib.request.urlopen('http://127.0.0.1:${AGENTFOUNDRY_DECIDER_PORT:-8000}/ping', timeout=2);
+          exit(0 if response.status == 200 else 1)
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 120s
+
+networks:
+  storage:
+    internal: true
+  inference:
+    internal: true
+  monitoring:
+    internal: true
+  downloads: {}
+
+volumes:
+  postgres-data:
+  qdrant-data:
+  ollama-models:
+  huggingface-cache:
+  coding-demo:
+  prometheus-data:
+  grafana-data:

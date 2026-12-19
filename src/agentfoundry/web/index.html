@@ -1,0 +1,1199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgentFoundry</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+        color: #202a35;
+        background: #f3f5f7;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 1rem;
+      }
+      header,
+      .bar,
+      .row,
+      .tabs,
+      .actions,
+      .file-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+      }
+      header {
+        justify-content: space-between;
+        margin: 0 auto 0.75rem;
+        max-width: 1800px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 1.3rem;
+      }
+      h2 {
+        font-size: 0.95rem;
+      }
+      button,
+      select,
+      textarea {
+        font: inherit;
+      }
+      button,
+      select {
+        border: 1px solid #cbd4dd;
+        border-radius: 0.35rem;
+        padding: 0.4rem 0.55rem;
+      }
+      button {
+        background: #1d5ca8;
+        color: white;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #4b5968;
+      }
+      button.reject {
+        background: #a33131;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      #layout {
+        max-width: 1800px;
+        height: calc(100vh - 4.25rem);
+        min-height: 480px;
+        margin: auto;
+        display: grid;
+        grid-template-columns: minmax(210px, 22%) minmax(300px, 1fr) minmax(
+            330px,
+            32%
+          );
+        gap: 0.75rem;
+      }
+      .panel {
+        min-width: 0;
+        overflow: hidden;
+        background: white;
+        border: 1px solid #dce2e8;
+        border-radius: 0.55rem;
+        padding: 0.75rem;
+      }
+      #workspace-panel,
+      #source-panel,
+      #agent-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+      #workspace-select {
+        flex: 1;
+        min-width: 0;
+      }
+      #workspace-info {
+        color: #516274;
+        font-size: 0.83rem;
+      }
+      #tree {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        border-top: 1px solid #e6eaee;
+        padding-top: 0.4rem;
+      }
+      #history-panel,
+      #document-panel {
+        border-top: 1px solid #e6eaee;
+        padding-top: 0.4rem;
+      }
+      #history-panel summary,
+      #document-panel summary {
+        cursor: pointer;
+        font-weight: 600;
+        padding: 0.25rem;
+      }
+      #conversation-list,
+      #document-list {
+        max-height: 11rem;
+        overflow: auto;
+      }
+      .conversation-item,
+      .document-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.35rem;
+        padding: 0.35rem 0.2rem;
+        border-top: 1px solid #eef0f2;
+      }
+      .conversation-item button {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      .document-item label {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-size: 0.82rem;
+      }
+      .document-item small {
+        display: block;
+        color: #738091;
+        font-weight: 400;
+      }
+      .document-item button {
+        background: #a33131;
+        font-size: 0.75rem;
+        padding: 0.2rem 0.35rem;
+      }
+      #drop-zone {
+        border: 1px dashed #91a0b0;
+        border-radius: 0.35rem;
+        padding: 0.45rem;
+        color: #516274;
+        font-size: 0.8rem;
+      }
+      #drop-zone.dragging {
+        background: #edf4ff;
+      }
+      .tree-entry {
+        min-height: 1.9rem;
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding-left: 0.35rem;
+      }
+      .tree-entry.directory {
+        display: block;
+        padding-left: 0;
+      }
+      .tree-entry details {
+        margin-left: 0.25rem;
+      }
+      .tree-entry summary {
+        cursor: pointer;
+        padding: 0.25rem;
+        color: #263b52;
+      }
+      .tree-children {
+        padding-left: 0.8rem;
+      }
+      .tree-name {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        flex: 1;
+      }
+      .tree-entry input {
+        margin: 0;
+      }
+      .tree-entry .view-file {
+        padding: 0.2rem 0.35rem;
+        font-size: 0.8rem;
+      }
+      .git-mark {
+        color: #934600;
+        font-size: 0.75rem;
+        white-space: nowrap;
+      }
+      #context-summary {
+        color: #33475b;
+        font-size: 0.82rem;
+      }
+      #source-panel {
+        min-height: 0;
+      }
+      #source-heading {
+        overflow-wrap: anywhere;
+        color: #516274;
+      }
+      .tabs {
+        border-bottom: 1px solid #dce2e8;
+      }
+      .tabs button {
+        background: #e8edf2;
+        color: #263b52;
+        border-radius: 0.35rem 0.35rem 0 0;
+      }
+      .tabs button.active {
+        background: #1d5ca8;
+        color: white;
+      }
+      #source-files {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+      #source-files button {
+        background: #4b5968;
+        font-size: 0.8rem;
+      }
+      #source-view,
+      #diff-view {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        border: 1px solid #e3e7eb;
+        border-radius: 0.35rem;
+      }
+      .code-line {
+        display: grid;
+        grid-template-columns: 3.5rem minmax(max-content, 1fr);
+        min-height: 1.4rem;
+        font:
+          12px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre;
+      }
+      .line-number {
+        padding: 0 0.45rem;
+        color: #8190a0;
+        text-align: right;
+        user-select: none;
+        background: #f6f8fa;
+        border-right: 1px solid #e3e7eb;
+      }
+      .code-text {
+        padding: 0 0.5rem;
+      }
+      #diff-view {
+        margin: 0;
+        padding: 0.5rem;
+        background: #202a35;
+        color: #f2f5f8;
+        white-space: pre;
+        font:
+          12px/1.45 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .diff-file {
+        background: #4b5968;
+      }
+      .diff-add {
+        color: #9de0a7;
+      }
+      .diff-remove {
+        color: #ffabab;
+      }
+      #messages {
+        overflow: auto;
+        flex: 1;
+        min-height: 5rem;
+      }
+      .message {
+        margin: 0.55rem 0;
+        padding: 0.65rem;
+        border: 1px solid #dce2e8;
+        border-radius: 0.45rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .message.user {
+        background: #edf4ff;
+      }
+      .message-head {
+        color: #516274;
+        font-size: 0.78rem;
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+      }
+      .citations {
+        margin: 0.5rem 0 0;
+        padding-left: 1.15rem;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+      }
+      textarea {
+        width: 100%;
+        min-height: 4.5rem;
+        resize: vertical;
+      }
+      input[type="file"] {
+        max-width: 100%;
+      }
+      #status,
+      #upload-result,
+      #error {
+        font-size: 0.82rem;
+        overflow-wrap: anywhere;
+      }
+      #error {
+        color: #a33131;
+        white-space: pre-wrap;
+      }
+      #approval {
+        border: 1px solid #e2c47a;
+        background: #fff9e9;
+        padding: 0.6rem;
+        border-radius: 0.4rem;
+      }
+      #approval-target {
+        margin: 0.35rem 0;
+        font-size: 0.83rem;
+        overflow-wrap: anywhere;
+      }
+      #approval-actions {
+        flex-wrap: wrap;
+      }
+      #upload-form {
+        border-top: 1px solid #e3e7eb;
+        padding-top: 0.55rem;
+      }
+      .bar {
+        justify-content: space-between;
+      }
+      .muted {
+        color: #738091;
+        font-size: 0.82rem;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 950px) {
+        #layout {
+          height: auto;
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #workspace-panel {
+          min-height: 260px;
+        }
+        #source-panel {
+          min-height: 420px;
+        }
+        #agent-panel {
+          min-height: 500px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>AgentFoundry</h1>
+        <p id="thread-label" class="muted" aria-live="polite"></p>
+      </div>
+      <button id="new-thread" class="secondary" type="button">
+        New conversation
+      </button>
+    </header>
+
+    <div id="layout">
+      <aside id="workspace-panel" class="panel" aria-label="Workspace explorer">
+        <h2>Workspace</h2>
+        <div class="bar">
+          <select id="workspace-select" aria-label="Select workspace"></select>
+          <button id="refresh-tree" class="secondary" type="button">
+            Refresh
+          </button>
+        </div>
+        <p id="workspace-info" role="status">Loading workspaces…</p>
+        <p id="context-summary">Aider context: 0 files · about 0 B</p>
+        <div id="tree" role="tree" aria-label="Project files"></div>
+        <details id="history-panel">
+          <summary>Conversation history</summary>
+          <div id="conversation-list" aria-label="Saved conversations"></div>
+        </details>
+        <details id="document-panel" open>
+          <summary>Indexed documents</summary>
+          <div class="bar">
+            <p id="document-scope" class="muted">All indexed documents</p>
+            <button id="refresh-documents" class="secondary" type="button">
+              Refresh
+            </button>
+          </div>
+          <div id="document-list" aria-label="Retrieval scope"></div>
+          <form id="upload-form">
+            <label for="pdf">Add PDFs (up to 10 MiB each)</label>
+            <input
+              id="pdf"
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              required
+            />
+            <div id="drop-zone" tabindex="0">Drop multiple PDF files here</div>
+            <button id="upload" type="submit">Upload and index</button>
+            <div id="upload-result" role="status" aria-live="polite"></div>
+          </form>
+        </details>
+      </aside>
+
+      <section
+        id="source-panel"
+        class="panel"
+        aria-label="Source and proposed changes"
+      >
+        <div>
+          <h2 id="source-heading">Source viewer</h2>
+          <p id="source-path" class="muted">Select a file to view it.</p>
+        </div>
+        <div class="tabs">
+          <button id="source-tab" class="active" type="button">Source</button>
+          <button id="diff-tab" type="button">Proposed changes</button>
+        </div>
+        <div id="source-files" hidden></div>
+        <div id="source-view" aria-label="Read-only source code"></div>
+        <div id="diff-files" class="file-actions" hidden></div>
+        <pre id="diff-view" hidden aria-label="Git diff"></pre>
+      </section>
+
+      <main id="agent-panel" class="panel">
+        <h2>Agent</h2>
+        <section
+          id="messages"
+          aria-live="polite"
+          aria-label="Conversation"
+        ></section>
+        <p id="status" role="status"></p>
+        <p id="error" role="alert" hidden></p>
+        <section id="approval" hidden>
+          <h2 id="approval-title"></h2>
+          <p id="approval-target"></p>
+          <div id="approval-actions" class="actions"></div>
+        </section>
+        <form id="chat-form">
+          <label for="message">Message</label>
+          <textarea
+            id="message"
+            maxlength="12000"
+            required
+            placeholder="Ask a question or describe a coding task"
+          ></textarea>
+          <div class="bar">
+            <p id="loading" role="status" hidden>Working…</p>
+            <button id="send" type="submit">Send</button>
+          </div>
+        </form>
+      </main>
+    </div>
+
+    <script>
+      "use strict";
+      const threadKey = "agentfoundry-thread-id";
+      const workspaceKey = "agentfoundry-workspace-id";
+      const contextsKey = "agentfoundry-context-files";
+      const documentsKey = "agentfoundry-document-scope";
+      const newId = () =>
+        globalThis.crypto?.randomUUID?.() ??
+        `af-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      let threadId = localStorage.getItem(threadKey) || newId();
+      let workspaceId = localStorage.getItem(workspaceKey) || "demo";
+      let busy = false;
+      let workspaces = [];
+      let currentState = null;
+      let selectedDocumentIds = new Set();
+      try {
+        selectedDocumentIds = new Set(
+          JSON.parse(localStorage.getItem(documentsKey) || "[]"),
+        );
+      } catch {
+        selectedDocumentIds = new Set();
+      }
+      let selections = new Map();
+      let sizes = new Map();
+      try {
+        const saved = JSON.parse(localStorage.getItem(contextsKey) || "{}");
+        selections = new Map(
+          Object.entries(saved).map(([id, item]) => [
+            id,
+            new Set(item.files || []),
+          ]),
+        );
+        Object.entries(saved).forEach(([id, item]) => {
+          Object.entries(item.sizes || {}).forEach(([path, size]) =>
+            sizes.set(`${id}:${path}`, size),
+          );
+        });
+      } catch {
+        selections = new Map();
+      }
+      const byId = (id) => document.getElementById(id);
+      const messages = byId("messages");
+      const error = byId("error");
+
+      function currentSelection() {
+        if (!selections.has(workspaceId))
+          selections.set(workspaceId, new Set());
+        return selections.get(workspaceId);
+      }
+
+      function persistSelections() {
+        const saved = {};
+        selections.forEach((files, id) => {
+          const fileSizes = {};
+          files.forEach((path) => {
+            fileSizes[path] = sizes.get(`${id}:${path}`) || 0;
+          });
+          saved[id] = { files: [...files], sizes: fileSizes };
+        });
+        localStorage.setItem(contextsKey, JSON.stringify(saved));
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+        return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+      }
+
+      function updateContextSummary() {
+        const selected = currentSelection();
+        let total = 0;
+        selected.forEach((path) => {
+          total += sizes.get(`${workspaceId}:${path}`) || 0;
+        });
+        byId("context-summary").textContent =
+          `Aider context: ${selected.size} files · about ${formatBytes(total)}`;
+      }
+
+      function setBusy(value) {
+        busy = value;
+        byId("loading").hidden = !value;
+        byId("upload").disabled = value;
+        byId("send").disabled = value || currentState?.pending_action != null;
+        byId("new-thread").disabled = value;
+        byId("workspace-select").disabled = value;
+        byId("refresh-tree").disabled = value;
+        document
+          .querySelectorAll("#approval-actions button")
+          .forEach((button) => {
+            button.disabled = value;
+          });
+      }
+
+      async function api(url, options = {}) {
+        const response = await fetch(url, {
+          credentials: "same-origin",
+          ...options,
+        });
+        if (response.status === 204) return null;
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.detail || `Request failed (${response.status})`);
+        return data;
+      }
+
+      function addMessage(role, text, citations = []) {
+        const article = document.createElement("article");
+        article.className = `message ${role}`;
+        const heading = document.createElement("div");
+        heading.className = "message-head";
+        heading.textContent = role === "user" ? "You" : "AgentFoundry";
+        const content = document.createElement("div");
+        content.textContent = text;
+        article.append(heading, content);
+        if (citations.length) {
+          const list = document.createElement("ul");
+          list.className = "citations";
+          citations.forEach((citation) => {
+            const item = document.createElement("li");
+            item.textContent = citation;
+            list.append(item);
+          });
+          article.append(list);
+        }
+        messages.append(article);
+      }
+
+      function showSource(path, content) {
+        byId("source-heading").textContent = "Source viewer";
+        byId("source-path").textContent =
+          `${workspaceName(workspaceId)} / ${path}`;
+        const target = byId("source-view");
+        target.replaceChildren();
+        content.split("\n").forEach((line, index) => {
+          const row = document.createElement("div");
+          row.className = "code-line";
+          const number = document.createElement("span");
+          number.className = "line-number";
+          number.textContent = String(index + 1);
+          const code = document.createElement("span");
+          code.className = "code-text";
+          code.textContent = line;
+          row.append(number, code);
+          target.append(row);
+        });
+        byId("source-view").hidden = false;
+        byId("diff-view").hidden = true;
+        byId("diff-files").hidden = true;
+        byId("source-files").hidden = !byId("source-files").children.length;
+        byId("source-tab").classList.add("active");
+        byId("diff-tab").classList.remove("active");
+      }
+
+      function showDiffFile(path, section) {
+        byId("source-heading").textContent =
+          `Proposed change · ${currentState?.workspace_name || "workspace"}`;
+        byId("source-path").textContent = path;
+        const target = byId("diff-view");
+        target.replaceChildren();
+        section.split("\n").forEach((line, index, lines) => {
+          const row = document.createElement("span");
+          if (line.startsWith("+") && !line.startsWith("+++"))
+            row.className = "diff-add";
+          if (line.startsWith("-") && !line.startsWith("---"))
+            row.className = "diff-remove";
+          if (line.startsWith("diff --git ")) row.className = "diff-file";
+          row.textContent = line;
+          target.append(row);
+          if (index < lines.length - 1)
+            target.append(document.createTextNode("\n"));
+        });
+        byId("source-view").hidden = true;
+        target.hidden = false;
+        byId("diff-files").hidden = false;
+        byId("source-tab").classList.remove("active");
+        byId("diff-tab").classList.add("active");
+      }
+
+      function showProposal(state) {
+        const sections = state.diff.split(/(?=^diff --git )/m).filter(Boolean);
+        const files = byId("diff-files");
+        files.replaceChildren();
+        state.affected_files.forEach((path, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.textContent = path;
+          button.addEventListener("click", () =>
+            showDiffFile(path, sections[index] || state.diff),
+          );
+          files.append(button);
+        });
+        if (state.affected_files.length)
+          showDiffFile(state.affected_files[0], sections[0] || state.diff);
+      }
+
+      function workspaceName(id) {
+        return (
+          workspaces.find((item) => item.id === id)?.name ||
+          (id === "demo" ? "Pricing Demo" : id || "Workspace")
+        );
+      }
+
+      function render(state) {
+        currentState = state;
+        messages.replaceChildren();
+        state.messages.forEach((message) => {
+          const answer =
+            message.role === "assistant" && message.content === state.response;
+          addMessage(
+            message.role,
+            message.content,
+            message.citations?.length
+              ? message.citations
+              : answer
+                ? state.citations
+                : [],
+          );
+        });
+        byId("thread-label").textContent = `Conversation: ${state.thread_id}`;
+        const route = state.route
+          ? `Route: ${state.route} (${(state.confidence * 100).toFixed(1)}%)`
+          : "";
+        byId("status").textContent = [
+          route,
+          `Status: ${state.status}`,
+          state.workspace_name ? `Target: ${state.workspace_name}` : "",
+          state.latency_seconds == null
+            ? ""
+            : `Request: ${state.latency_seconds.toFixed(2)} s`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const panel = byId("approval");
+        const buttons = byId("approval-actions");
+        buttons.replaceChildren();
+        if (state.pending_action) {
+          panel.hidden = false;
+          const targetFiles =
+            state.pending_action === "approve"
+              ? state.context_files
+              : state.affected_files;
+          byId("approval-title").textContent =
+            state.pending_action === "approve"
+              ? "Allow Aider to propose changes?"
+              : "Review the proposed changes";
+          byId("approval-target").textContent =
+            `Target workspace: ${state.workspace_name || "unknown"} · ${targetFiles.join(", ")}`;
+          const addAction = (label, action, reject = false) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            if (reject) button.className = "reject";
+            button.addEventListener("click", () => resume(action));
+            buttons.append(button);
+          };
+          if (state.pending_action === "approve") {
+            addAction("Approve execution", "approve");
+            addAction("Reject request", "reject", true);
+          } else {
+            addAction("Apply changes", "apply");
+            addAction("Reject changes", "reject", true);
+            showProposal(state);
+          }
+        } else {
+          panel.hidden = true;
+        }
+        byId("send").disabled = busy || state.pending_action != null;
+      }
+
+      function renderTree(entries, parent) {
+        entries.forEach((entry) => {
+          if (entry.type === "directory") {
+            const wrap = document.createElement("div");
+            wrap.className = "tree-entry directory";
+            const details = document.createElement("details");
+            const summary = document.createElement("summary");
+            summary.textContent = `📁 ${entry.name}`;
+            const children = document.createElement("div");
+            children.className = "tree-children";
+            details.append(summary, children);
+            details.addEventListener("toggle", async () => {
+              if (!details.open || details.dataset.loaded) return;
+              details.dataset.loaded = "true";
+              try {
+                await loadTree(entry.path, children);
+              } catch (reason) {
+                details.dataset.loaded = "";
+                showError(reason);
+              }
+            });
+            wrap.append(details);
+            parent.append(wrap);
+            return;
+          }
+          const row = document.createElement("div");
+          row.className = "tree-entry";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.disabled = !entry.selectable;
+          checkbox.checked = currentSelection().has(entry.path);
+          checkbox.setAttribute(
+            "aria-label",
+            `Select ${entry.path} as Aider context`,
+          );
+          sizes.set(`${workspaceId}:${entry.path}`, entry.size_bytes || 0);
+          checkbox.addEventListener("change", () => {
+            const selected = currentSelection();
+            if (checkbox.checked) selected.add(entry.path);
+            else selected.delete(entry.path);
+            persistSelections();
+            updateContextSummary();
+          });
+          const name = document.createElement("span");
+          name.className = "tree-name";
+          name.textContent = entry.name;
+          const view = document.createElement("button");
+          view.type = "button";
+          view.className = "secondary view-file";
+          view.textContent = "View";
+          view.disabled = !entry.selectable;
+          view.addEventListener("click", () => openFile(entry.path));
+          row.append(checkbox, name);
+          if (entry.git_status) {
+            const status = document.createElement("span");
+            status.className = "git-mark";
+            status.textContent = entry.git_status;
+            status.title = "Git modification status";
+            row.append(status);
+          }
+          row.append(view);
+          parent.append(row);
+        });
+        updateContextSummary();
+      }
+
+      async function loadTree(path = "", target = byId("tree")) {
+        const query = new URLSearchParams({ path });
+        const result = await api(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/tree?${query}`,
+        );
+        if (path === "") target.replaceChildren();
+        renderTree(result.entries, target);
+      }
+
+      async function loadWorkspace() {
+        if (!workspaceId) return;
+        localStorage.setItem(workspaceKey, workspaceId);
+        const selected = workspaces.find((item) => item.id === workspaceId);
+        if (!selected) return;
+        byId("workspace-info").textContent = selected.is_git
+          ? "Git repository"
+          : "Browse only · coding requires Git";
+        try {
+          const [status] = await Promise.all([
+            api(`/api/workspaces/${encodeURIComponent(workspaceId)}/status`),
+            loadTree(),
+          ]);
+          byId("workspace-info").textContent = status.is_git
+            ? `Git · ${status.branch || "detached"} · ${status.changed_files.length} changed files · ${status.storage_location}`
+            : `Browse only · coding requires Git · ${status.storage_location}`;
+        } catch (reason) {
+          showError(reason);
+        }
+      }
+
+      async function loadWorkspaces() {
+        workspaces = await api("/api/workspaces");
+        const select = byId("workspace-select");
+        select.replaceChildren();
+        workspaces.forEach((workspace) => {
+          const option = document.createElement("option");
+          option.value = workspace.id;
+          option.textContent =
+            workspace.name + (workspace.is_git ? "" : " (browse only)");
+          select.append(option);
+        });
+        if (!workspaces.some((workspace) => workspace.id === workspaceId))
+          workspaceId = workspaces[0]?.id || "";
+        select.value = workspaceId;
+        await loadWorkspace();
+      }
+
+      async function openFile(path) {
+        error.hidden = true;
+        try {
+          const result = await api(
+            `/api/workspaces/${encodeURIComponent(workspaceId)}/files?${new URLSearchParams({ path })}`,
+          );
+          showSource(result.path, result.content);
+        } catch (reason) {
+          showError(reason);
+        }
+      }
+
+      function showError(reason) {
+        error.textContent = reason.message || String(reason);
+        error.hidden = false;
+      }
+
+      async function loadThread() {
+        localStorage.setItem(threadKey, threadId);
+        const state = await api(`/api/threads/${encodeURIComponent(threadId)}`);
+        if (
+          state.workspace_id &&
+          state.workspace_id !== workspaceId &&
+          workspaces.some((workspace) => workspace.id === state.workspace_id)
+        ) {
+          workspaceId = state.workspace_id;
+          byId("workspace-select").value = workspaceId;
+          await loadWorkspace();
+        }
+        render(state);
+        if (state.status !== "new" && state.document_ids) {
+          selectedDocumentIds = new Set(state.document_ids);
+          localStorage.setItem(
+            documentsKey,
+            JSON.stringify([...selectedDocumentIds]),
+          );
+          await loadDocuments();
+        }
+        return state;
+      }
+
+      async function loadConversations() {
+        const items = await api("/api/conversations");
+        const list = byId("conversation-list");
+        list.replaceChildren();
+        items.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "conversation-item";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.textContent = item.title;
+          const date = document.createElement("small");
+          date.textContent = new Date(item.updated_at).toLocaleString();
+          button.append(document.createElement("br"), date);
+          button.addEventListener("click", async () => {
+            if (busy) return;
+            threadId = item.thread_id;
+            if (item.workspace_id) workspaceId = item.workspace_id;
+            selectedDocumentIds = new Set(item.document_ids || []);
+            localStorage.setItem(
+              documentsKey,
+              JSON.stringify([...selectedDocumentIds]),
+            );
+            byId("workspace-select").value = workspaceId;
+            await loadWorkspace();
+            await loadThread();
+          });
+          row.append(button);
+          list.append(row);
+        });
+      }
+
+      function updateDocumentScope() {
+        const count = selectedDocumentIds.size;
+        byId("document-scope").textContent = count
+          ? `Retrieval scope: ${count} selected document${count === 1 ? "" : "s"}`
+          : "Retrieval scope: all indexed documents";
+        localStorage.setItem(
+          documentsKey,
+          JSON.stringify([...selectedDocumentIds]),
+        );
+      }
+
+      async function loadDocuments() {
+        const items = await api("/api/documents");
+        const ids = new Set(items.map((item) => item.document_id));
+        selectedDocumentIds = new Set(
+          [...selectedDocumentIds].filter((id) => ids.has(id)),
+        );
+        const list = byId("document-list");
+        list.replaceChildren();
+        items.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "document-item";
+          const label = document.createElement("label");
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = selectedDocumentIds.has(item.document_id);
+          checkbox.setAttribute(
+            "aria-label",
+            `Include ${item.document_name} in retrieval`,
+          );
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) selectedDocumentIds.add(item.document_id);
+            else selectedDocumentIds.delete(item.document_id);
+            updateDocumentScope();
+          });
+          label.append(checkbox, item.document_name);
+          const detail = document.createElement("small");
+          detail.textContent = `${item.page_count} pages · ${item.chunk_count} chunks`;
+          label.append(detail);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "Delete";
+          remove.setAttribute("aria-label", `Delete ${item.document_name}`);
+          remove.addEventListener("click", async () => {
+            if (
+              !globalThis.confirm(
+                `Delete indexed document ${item.document_name}?`,
+              )
+            )
+              return;
+            try {
+              await api(
+                `/api/documents/${encodeURIComponent(item.document_id)}`,
+                {
+                  method: "DELETE",
+                },
+              );
+              selectedDocumentIds.delete(item.document_id);
+              await loadDocuments();
+            } catch (reason) {
+              showError(reason);
+            }
+          });
+          row.append(label, remove);
+          list.append(row);
+        });
+        if (!items.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "No PDFs indexed yet.";
+          list.append(empty);
+        }
+        updateDocumentScope();
+      }
+
+      async function refreshAfterApply(state) {
+        if (state.workspace_id && workspaceId !== state.workspace_id) {
+          workspaceId = state.workspace_id;
+          byId("workspace-select").value = workspaceId;
+          localStorage.setItem(workspaceKey, workspaceId);
+        }
+        await loadWorkspace();
+        const nav = byId("source-files");
+        nav.replaceChildren();
+        nav.hidden = !state.affected_files.length;
+        let first = null;
+        for (const path of state.affected_files) {
+          const file = await api(
+            `/api/workspaces/${encodeURIComponent(state.workspace_id)}/files?${new URLSearchParams({ path })}`,
+          );
+          if (first === null) first = file;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = file.path;
+          button.addEventListener("click", () =>
+            showSource(file.path, file.content),
+          );
+          nav.append(button);
+        }
+        if (first) showSource(first.path, first.content);
+      }
+
+      async function resume(action) {
+        if (busy) return;
+        error.hidden = true;
+        setBusy(true);
+        try {
+          const state = await api(
+            `/api/threads/${encodeURIComponent(threadId)}/resume`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action }),
+            },
+          );
+          render(state);
+          if (state.status === "applied") await refreshAfterApply(state);
+        } catch (reason) {
+          try {
+            await loadThread();
+            await loadWorkspace();
+          } catch {
+            // Backend workflow state remains authoritative.
+          }
+          showError(reason);
+        } finally {
+          setBusy(false);
+          byId("send").disabled = byId("approval").hidden === false;
+        }
+      }
+
+      byId("chat-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const input = byId("message");
+        const message = input.value.trim();
+        if (!message || busy) return;
+        error.hidden = true;
+        const body = {
+          thread_id: threadId,
+          message,
+          workspace_id: workspaceId || null,
+          context_files: [...currentSelection()],
+          document_ids: [...selectedDocumentIds],
+        };
+        setBusy(true);
+        try {
+          const state = await api("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          input.value = "";
+          render(state);
+          await loadConversations();
+        } catch (reason) {
+          showError(reason);
+        } finally {
+          setBusy(false);
+          byId("send").disabled = byId("approval").hidden === false;
+        }
+      });
+
+      byId("upload-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const input = byId("pdf");
+        if (!input.files.length || busy) return;
+        error.hidden = true;
+        const files = [...input.files];
+        const results = byId("upload-result");
+        results.replaceChildren();
+        setBusy(true);
+        try {
+          for (const file of files) {
+            const status = document.createElement("p");
+            status.textContent = `${file.name}: indexing…`;
+            results.append(status);
+            try {
+              const form = new FormData();
+              form.append("file", file);
+              const result = await api("/api/documents", {
+                method: "POST",
+                body: form,
+              });
+              status.textContent = `${file.name}: ${result.result}`;
+            } catch (reason) {
+              status.textContent = `${file.name}: ${reason.message || String(reason)}`;
+            }
+          }
+          input.value = "";
+          await loadDocuments();
+        } catch (reason) {
+          showError(reason);
+        } finally {
+          setBusy(false);
+          byId("send").disabled = byId("approval").hidden === false;
+        }
+      });
+
+      byId("workspace-select").addEventListener("change", () => {
+        workspaceId = byId("workspace-select").value;
+        byId("source-view").replaceChildren();
+        byId("source-files").replaceChildren();
+        byId("source-files").hidden = true;
+        byId("source-path").textContent = "Select a file to view it.";
+        loadWorkspace();
+      });
+      byId("refresh-tree").addEventListener("click", () => loadWorkspace());
+      byId("refresh-documents").addEventListener("click", () =>
+        loadDocuments().catch(showError),
+      );
+      byId("new-thread").addEventListener("click", () => {
+        if (busy) return;
+        threadId = newId();
+        loadThread().catch(showError);
+      });
+      byId("source-tab").addEventListener("click", () => {
+        byId("source-view").hidden = false;
+        byId("diff-view").hidden = true;
+        byId("diff-files").hidden = true;
+        byId("source-tab").classList.add("active");
+        byId("diff-tab").classList.remove("active");
+      });
+      byId("diff-tab").addEventListener("click", () => {
+        if (currentState?.diff) showProposal(currentState);
+      });
+
+      const dropZone = byId("drop-zone");
+      dropZone.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        dropZone.classList.add("dragging");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("dragging"),
+      );
+      dropZone.addEventListener("drop", (event) => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+        const transfer = new DataTransfer();
+        [...event.dataTransfer.files]
+          .filter((file) => file.name.toLowerCase().endsWith(".pdf"))
+          .forEach((file) => transfer.items.add(file));
+        byId("pdf").files = transfer.files;
+      });
+
+      async function start() {
+        await loadWorkspaces();
+        const state = await loadThread();
+        await Promise.all([loadConversations(), loadDocuments()]);
+        if (state.status === "applied") await refreshAfterApply(state);
+      }
+      start().catch(showError);
+    </script>
+  </body>
+</html>
